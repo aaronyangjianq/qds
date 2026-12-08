@@ -9,13 +9,31 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>QDS · 质量反馈圈</title>
-    <link rel="stylesheet" href="styles.css" />
-    <script defer src="data.js"></script>
-    <script defer src="permissions.js"></script>
-    <script defer src="app.js"></script>
+    <link rel="stylesheet" href="styles.css?v=20261208-r2" />
+    <link rel="stylesheet" href="snapshot-entry.css?v=20261208-r2" />
+    <script defer src="snapshot-reader.js?v=20261208-r2"></script>
+    <script defer src="snapshot-entry.js?v=20261208-r2"></script>
   </head>
   <body>
-    <div id="shell">
+    <main id="snapshot-entry" aria-labelledby="snapshot-title">
+      <section class="snapshot-card">
+        <span class="snapshot-brand">QDS</span>
+        <h1 id="snapshot-title">打开原始业务快照</h1>
+        <p>选择真实数据版 HTML 或私用离线包 ZIP，也可以选择包内的 data.js。文件只在当前浏览器中读取。</p>
+        <input id="snapshot-file" type="file" accept=".html,.zip,.js" hidden />
+        <div class="snapshot-choices">
+          <button id="snapshot-select" type="button" class="snapshot-primary">选择原始数据文件</button>
+          <button id="snapshot-demo" type="button">使用脱敏演示数据</button>
+        </div>
+        <p id="snapshot-status" aria-live="polite" role="status"></p>
+        <div class="snapshot-secondary">
+          <button type="button" id="snapshot-cancel" hidden>返回当前数据</button>
+          <button type="button" id="snapshot-resume" hidden>继续使用本标签页的原始快照</button>
+          <button type="button" id="snapshot-clear" hidden>清除本次快照及修改</button>
+        </div>
+      </section>
+    </main>
+    <div id="shell" hidden>
       <aside class="sidebar">
         <div class="brand">
           <i class="brand-mark" aria-hidden="true"></i><strong>QDS</strong>
@@ -26,16 +44,18 @@
           <div><b>仿真账号</b><small>本地测试</small></div>
         </div>
       </aside>
+      <button type="button" id="nav-scrim" aria-label="关闭导航菜单" tabindex="-1" hidden></button>
       <header class="topbar">
         <button
           class="icon-button"
           id="collapse"
-          aria-label="折叠菜单"
-          title="折叠菜单"
-        >
-          »
-        </button>
+          aria-controls="navigation"
+          aria-expanded="true"
+          aria-label="收起侧栏"
+          title="收起侧栏"
+        ></button>
         <div class="topbar-actions">
+          <button id="snapshot-switch" type="button" title="选择数据来源"></button>
           <label for="account-switch" class="account-label">演示身份</label>
           <select id="account-switch" aria-label="切换演示身份"></select>
           <button
@@ -43,12 +63,8 @@
             id="fullscreen"
             aria-label="全屏"
             title="全屏"
-          >
-            ⛶
-          </button>
-          <button class="icon-button" id="home" aria-label="首页" title="首页">
-            ⌂
-          </button>
+          ></button>
+          <button class="icon-button" id="home" aria-label="首页" title="首页"></button>
         </div>
       </header>
       <main id="workspace"></main>
