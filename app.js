@@ -38,18 +38,46 @@
     qualityBoard: '质量反馈数据看板',
     auditBoard: '审核反馈数据看板',
     summary: '审核问题总数据表',
-    lessons: 'Lesson Learn',
+    lessons: '经验库',
   };
-  const icon = {
-    home: '⌂',
-    permission: '⚿',
-    quality: '▤',
-    audit: 'ⓘ',
-    qualityBoard: '▥',
-    auditBoard: '▦',
-    summary: '▧',
-    lessons: '▣',
+  const iconPaths = {
+    home: 'M3 10.5 12 3l9 7.5 M5.5 9v11h4.3v-6h4.4v6h4.3V9',
+    permission: 'M12 3l8 3v5c0 4.7-3.2 8.4-8 10-4.8-1.6-8-5.3-8-10V6z M9 12l2 2 4-4',
+    quality: 'M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-8L6 21v-3.5H5A1.5 1.5 0 0 1 3.5 16V6A1.5 1.5 0 0 1 5 4.5z M7.5 9h9 M7.5 13h5.5',
+    audit: 'M9 5H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 18 5h-3 M9 3h6v4H9z M8.5 13l2.3 2.3 4.7-4.6',
+    qualityBoard: 'M4 3.5v16.7h16.5 M8.5 15.5v-4 M13 15.5V6.8 M17.5 15.5v-6.2',
+    auditBoard: 'M3.5 5h17v13h-17z M8 21h8 M12 18v3 M6.5 14l3-3.5 2.8 1.7 4.3-4.3',
+    summary: 'M4 4.5h16v15H4z M4 9.5h16 M4 14.5h16 M10 9.5v10',
+    lessongroup: 'M12 6.3C9.5 4.2 6.2 4.1 3 4.8v13.7c3.2-.7 6.5-.6 9 1.5 2.5-2.1 5.8-2.2 9-1.5V4.8c-3.2-.7-6.5-.6-9 1.5z M12 6.4v13',
+    document: 'M6 3.5h8l4.5 4.8V21H6z M14 3.5v5h4.5 M9.2 13h6 M9.2 16.5h6',
+    caret: 'm7 10 5 5 5-5',
+    panelClose: 'M3.5 4.5h17v15h-17z M9 4.5v15 M16.5 9l-3 3 3 3',
+    panelOpen: 'M3.5 4.5h17v15h-17z M9 4.5v15 M13.5 9l3 3-3 3',
+    fullscreen: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
+    restore: 'M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5',
+    download: 'M12 3v12 M7.5 10.5l4.5 4.5 4.5-4.5 M4 16v4h16v-4',
+    columns: 'M4 5h16v14H4z M9.4 5v14 M14.7 5v14',
+    plus: 'M12 5v14 M5 12h14',
+    filter: 'M3.5 5h17l-6.7 7.2v5.5l-3.6 2.3v-7.8z',
   };
+  function glyph(name, cls = 'ui-glyph') {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    for (const [attribute, val] of Object.entries({
+      class: cls, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+      'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      'aria-hidden': 'true', focusable: 'false',
+    })) svg.setAttribute(attribute, val);
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', iconPaths[name] || iconPaths.document);
+    svg.append(path);
+    return svg;
+  }
+  function iconButton(name, text, fn, cls = 'btn') {
+    const b = button(text, fn, cls);
+    b.prepend(glyph(name));
+    return b;
+  }
   const tables = {},
     views = {},
     groupsOpen = new Set(),
@@ -135,9 +163,10 @@
   let hash = 2166136261;
   for (const char of signature)
     hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  const storeKey = 'qds.sim.v2.' + (hash >>> 0);
+  const storeKey = window.QDS_SOURCE?.editsKey || ('qds.sim.v2.' + (hash >>> 0));
+  const editStore = () => window.QDS_SOURCE?.kind === 'original' ? sessionStorage : localStorage;
   try {
-    Object.assign(local, JSON.parse(localStorage.getItem(storeKey) || '{}'));
+    Object.assign(local, JSON.parse(editStore().getItem(storeKey) || '{}'));
   } catch {}
   function commit(key, ids, updates) {
     const next = { ...(local[key] || {}) };
@@ -146,7 +175,7 @@
     });
     local[key] = next;
     try {
-      localStorage.setItem(storeKey, JSON.stringify(local));
+      editStore().setItem(storeKey, JSON.stringify(local));
       return true;
     } catch {
       notify('浏览器存储空间不足或被禁用，本次修改仅在当前页面保留');
@@ -202,8 +231,12 @@
     });
   let key = 'quality';
   function go(k) {
-    if (location.hash !== '#/' + k) location.hash = '/' + k;
-    else render();
+    if (key === k && !location.hash) {
+      recordLink(k);
+      return;
+    }
+    const hash = '#/' + k;
+    if (location.hash !== hash) location.hash = hash;
   }
   const addedKeys = () => dataKeys.filter((k) => !routes[k]);
   const titleFor = (k) =>
@@ -216,20 +249,46 @@
   for (const [k, label] of Object.entries(lessonLabels)) enableTitle(k, label);
   const isAuth = (k) => ['demoUsers', 'demoRoles', 'demoMenus'].includes(k);
   const isLesson = (k) => /lesson|经验|教训/i.test(k + ' ' + titleFor(k));
-  function navItem(
-    k,
-    text,
-    cls = '',
-    fn = () => go(k),
-    symbol = icon[k] || '·',
-  ) {
+  const smallScreen = matchMedia('(max-width: 700px)');
+  let desktopExpanded = true;
+  let mobileExpanded = false;
+  const menuExpanded = () => smallScreen.matches ? mobileExpanded : desktopExpanded;
+  function updateSidebar() {
+    const expanded = menuExpanded();
+    const shell = $('#shell'), toggle = $('#collapse');
+    shell.classList.toggle('collapsed', !expanded);
+    shell.classList.toggle('drawer-open', smallScreen.matches && expanded);
+    const action = expanded ? '收起侧栏' : '展开侧栏';
+    toggle.title = action;
+    toggle.setAttribute('aria-label', action);
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.replaceChildren(glyph(expanded ? 'panelClose' : 'panelOpen'));
+    $('#nav-scrim').hidden = !(smallScreen.matches && expanded);
+    $('#navigation').closest('aside').inert = smallScreen.matches && !expanded;
+    for (const g of document.querySelectorAll('.nav-group')) {
+      g.setAttribute('aria-expanded', String(expanded && groupsOpen.has(g.dataset.route)));
+    }
+  }
+  function setSidebar(expanded) {
+    if (smallScreen.matches) mobileExpanded = expanded;
+    else desktopExpanded = expanded;
+    updateSidebar();
+  }
+  function navItem(k, text, cls = '', fn = () => {
+    if (smallScreen.matches) setSidebar(false);
+    go(k);
+  }) {
     const b = button(
       '',
       fn,
       'nav-item ' + cls + (key === k ? ' active' : ''),
       text,
     );
-    b.append(el('span', 'nav-icon', symbol), el('span', 'nav-label', text));
+    b.setAttribute('aria-label', text);
+    b.dataset.route = k;
+    if (key === k) b.setAttribute('aria-current', 'page');
+    if (cls !== 'nav-child') b.append(glyph(k, 'nav-icon'));
+    b.append(el('span', 'nav-label', text));
     return b;
   }
   function navigation() {
@@ -242,19 +301,24 @@
         label,
         'nav-group',
         () => {
-          if (groupsOpen.has(k)) groupsOpen.delete(k);
+          if (!menuExpanded()) {
+            setSidebar(true);
+            groupsOpen.add(k);
+          } else if (groupsOpen.has(k)) groupsOpen.delete(k);
           else groupsOpen.add(k);
           navigation();
+          n.querySelector('[data-route="' + k + '"]').focus({preventScroll: true});
         },
-        icon[k],
       );
-      g.setAttribute('aria-expanded', String(groupsOpen.has(k)));
-      g.append(el('span', 'nav-caret', groupsOpen.has(k) ? '⌃' : '⌄'));
-      n.append(g);
-      if (groupsOpen.has(k))
-        children.forEach((child) =>
-          n.append(navItem(child, titleFor(child), 'nav-child')),
-        );
+      if (children.includes(key)) g.classList.add('group-current');
+      const subtree = el('div', 'nav-children');
+      subtree.id = 'menu-' + k;
+      subtree.hidden = !groupsOpen.has(k);
+      g.setAttribute('aria-controls', subtree.id);
+      g.setAttribute('aria-expanded', String(menuExpanded() && groupsOpen.has(k)));
+      g.append(glyph('caret', 'nav-caret'));
+      children.forEach((child) => subtree.append(navItem(child, titleFor(child), 'nav-child')));
+      n.append(g, subtree);
     }
     if (auth)
       group('permission', '权限管理', ['demoUsers', 'demoRoles', 'demoMenus']);
@@ -270,7 +334,7 @@
       ...Object.keys(lessonLabels).filter((k) => tables[k]),
       ...dataKeys.filter((k) => isLesson(k) && !Object.hasOwn(lessonLabels, k)),
     ].filter(menuVisible);
-    if (lessonKeys.length) group('lessongroup', 'Lesson_Learn', lessonKeys);
+    if (lessonKeys.length) group('lessongroup', '经验库', lessonKeys);
     for (const k of addedKeys().filter(
       (k) => !isAuth(k) && !isLesson(k) && menuVisible(k),
     ))
@@ -297,17 +361,21 @@
   }
   function filters(panel, fields, s) {
     const form = el('form', 'filters');
+    form.setAttribute('aria-label', '筛选条件');
+    const caption = el('span', 'filter-caption', '筛选条件');
+    caption.prepend(glyph('filter'));
+    form.append(caption);
     s.draft.forEach(([column, choice], i) => {
       const unit = el('div', 'filter-unit'),
-        label = el('label', '', 'Quick filtering'),
         sel = el('select');
       sel.setAttribute('aria-label', '筛选字段 ' + (i + 1));
-      sel.append(option('Please select', ''));
+      sel.append(option('选择字段', ''));
       fields.forEach((f, j) => sel.add(option(norm(f), String(j))));
       sel.value = column;
       const input = el('input');
       input.disabled = column === '';
       input.value = choice;
+      input.placeholder = '输入关键词';
       input.setAttribute('aria-label', '筛选值 ' + (i + 1));
       sel.onchange = () => {
         s.draft[i] = [sel.value, ''];
@@ -316,10 +384,10 @@
         if (!input.disabled) input.focus();
       };
       input.oninput = () => (s.draft[i][1] = input.value);
-      unit.append(label, sel, input);
+      unit.append(sel, input);
       form.append(unit);
     });
-    const search = el('button', 'btn primary', 'search');
+    const search = el('button', 'btn primary', '查询');
     search.type = 'submit';
     form.onsubmit = (e) => {
       e.preventDefault();
@@ -328,9 +396,10 @@
       s.selected.clear();
       render();
     };
-    form.append(
+    const actions = el('div', 'filter-actions');
+    actions.append(
       search,
-      button('reset', () => {
+      button('重置', () => {
         s.conditions = [
           ['', ''],
           ['', ''],
@@ -342,6 +411,7 @@
         render();
       }),
     );
+    form.append(actions);
     panel.append(form);
   }
   function filtered(key) {
@@ -776,7 +846,7 @@
     if (writable) {
       if (can('edit'))
         left.append(
-          button('新增', () => issueDialog(k, null, true), 'btn primary'),
+          iconButton('plus', '新增', () => issueDialog(k, null, true), 'btn primary'),
         );
       if (can('delete'))
         left.append(button('删除', () => removeSelected(k, s)));
@@ -785,15 +855,17 @@
         issueKeys.includes(k) &&
         menuVisible(lessonDestination(k))
       )
-        left.append(button('加入Lesson Learn', () => addLesson(k, s)));
+        left.append(button('加入经验库', () => addLesson(k, s)));
     }
-    right.append(
-      button('export', () => exportCsv(k, items)),
-      button('column settings', () => columnsDialog(k)),
-      button('full screen', () =>
-        $('#shell').classList.toggle('is-fullscreen'),
-      ),
-    );
+    const isFull = $('#shell').classList.contains('is-fullscreen');
+    const full = iconButton(isFull ? 'restore' : 'fullscreen', isFull ? '退出表格全屏' : '表格全屏', () => {
+      const nowFull = $('#shell').classList.toggle('is-fullscreen');
+      full.replaceChildren(glyph(nowFull ? 'restore' : 'fullscreen'), nowFull ? '退出表格全屏' : '表格全屏');
+      full.setAttribute('aria-pressed', String(nowFull));
+    });
+    full.setAttribute('aria-pressed', String(isFull));
+    right.append(iconButton('download', '导出', () => exportCsv(k, items)),
+      iconButton('columns', '列设置', () => columnsDialog(k)), full);
     bar.append(left, right);
     panel.append(bar);
   }
@@ -1394,6 +1466,13 @@
     }
     workspace.replaceChildren();
     document.title = titleFor(key) + ' · QDS';
+    if (key !== 'qualityBoard' && key !== 'auditBoard') {
+      const heading = el('header', 'page-heading');
+      const parentTitle = isLesson(key) ? '经验库' : isAuth(key) ? '权限管理' : '';
+      if (parentTitle) heading.append(el('span', 'page-parent', parentTitle), glyph('caret', 'page-separator'));
+      heading.append(el('h1', '', titleFor(key)));
+      workspace.append(heading);
+    }
     if (key === 'home') home();
     else if (isAuth(key)) {
       const panel = el('section', 'panel');
@@ -1419,7 +1498,28 @@
       }
     }
   }
-  $('#collapse').onclick = () => $('#shell').classList.toggle('collapsed');
+  $('#collapse').onclick = () => {
+    setSidebar(!menuExpanded());
+    if (smallScreen.matches && menuExpanded()) $('#navigation button').focus();
+  };
+  function dismissMobileNav() {
+    setSidebar(false);
+    $('#collapse').focus();
+  }
+  $('#nav-scrim').onclick = dismissMobileNav;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && smallScreen.matches && mobileExpanded) dismissMobileNav();
+  });
+  smallScreen.addEventListener('change', () => { mobileExpanded = false; updateSidebar(); });
+  updateSidebar();
+  $('#home').replaceChildren(glyph('home'));
+  $('#fullscreen').replaceChildren(glyph('fullscreen'));
+  document.addEventListener('fullscreenchange', () => {
+    const b = $('#fullscreen'), active = Boolean(document.fullscreenElement);
+    b.title = active ? '退出全屏' : '全屏';
+    b.setAttribute('aria-label', b.title);
+    b.replaceChildren(glyph(active ? 'restore' : 'fullscreen'));
+  });
   $('#fullscreen').onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else if (document.documentElement.requestFullscreen)

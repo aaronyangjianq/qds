@@ -1,0 +1,43 @@
+#shell[hidden], #snapshot-entry[hidden], #snapshot-entry [hidden] { display: none !important; }
+#snapshot-entry {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #f4f5f8;
+  color: #262640;
+}
+.snapshot-card {
+  box-sizing: border-box;
+  width: min(100%, 470px);
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid #e3e3ea;
+  border-top: 4px solid #39395c;
+  border-radius: 6px;
+  background: #fff;
+}
+.snapshot-brand { color: #414263; font-size: 17px; font-weight: 700; letter-spacing: .04em; }
+.snapshot-card h1 { margin: 24px 0 10px; font-size: 24px; line-height: 1.36; }
+.snapshot-card p { margin: 0 0 22px; font-size: 14px; line-height: 1.7; color: #5b5d6b; }
+.snapshot-choices, .snapshot-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.snapshot-card button {
+  border: 1px solid #d8dae3; border-radius: 4px; padding: 9px 13px;
+  background: white; color: #353657; cursor: pointer; font: inherit; font-size: 14px;
+}
+.snapshot-card button.snapshot-primary { color: white; background: #39395c; border-color: #39395c; }
+.snapshot-card button:focus-visible, #snapshot-switch:focus-visible { outline: 2px solid #637baa; outline-offset: 2px; }
+.snapshot-card button:disabled { opacity: .55; cursor: wait; }
+.snapshot-card #snapshot-status { margin: 14px 0 0; color: #8e482a; overflow-wrap: anywhere; }
+.snapshot-secondary { margin-top: 7px; }
+.snapshot-secondary:empty, .snapshot-secondary:not(:has(button:not([hidden]))) { display: none; }
+.snapshot-card .snapshot-secondary button { padding: 4px 0; border: 0; font-size: 13px; }
+#snapshot-switch {
+  flex: none; color: inherit; font: inherit; font-size: 12px; background: transparent;
+  border: 1px solid currentColor; border-radius: 3px; padding: 4px 8px; cursor: pointer;
+}
+@media (max-width: 520px) {
+  #snapshot-switch { font-size: 11px; padding: 3px 5px; }
+  .snapshot-card h1 { font-size: 22px; }
+}

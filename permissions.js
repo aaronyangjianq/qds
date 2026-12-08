@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const storageKey = 'qds.demo.permissions.v1';
+  const storageKey = window.QDS_SOURCE?.permissionsKey || 'qds.demo.permissions.v1';
+  const accountStore = () => window.QDS_SOURCE?.kind === 'original' ? sessionStorage : localStorage;
   const accounts = [
     { id: 'demo-operator', name: '演示经办员', roleId: 'operator' },
     { id: 'demo-reader', name: '演示查看员', roleId: 'reader' },
@@ -14,14 +15,14 @@
   const menus = {
     home: '首页', quality: '质量反馈', audit: '审核问题反馈',
     qualityBoard: '质量反馈数据看板', auditBoard: '审核反馈数据看板', summary: '审核问题总数据表',
-    lessonQuality: 'Lesson Learn · 质量反馈', lessonAudit: 'Lesson Learn · 审核反馈',
-    lessonQualityNew: 'Lesson Learn · 品质新增反馈', lessonRD: 'Lesson Learn · 研发反馈',
+    lessonQuality: '经验库 · 质量反馈', lessonAudit: '经验库 · 审核反馈',
+    lessonQualityNew: '经验库 · 品质新增反馈', lessonRD: '经验库 · 研发反馈',
     demoUsers: '权限管理 · 用户管理', demoRoles: '权限管理 · 角色管理', demoMenus: '权限管理 · 菜单管理',
   };
   const permanentMenus = new Set(['home', 'quality', 'demoUsers', 'demoRoles', 'demoMenus']);
   const actions = { view: '查看', export: '导出', edit: '新增和编辑', delete: '删除记录', configure: '权限配置' };
   function readStore() {
-    try { return JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { return {}; }
+    try { return JSON.parse(accountStore().getItem(storageKey) || '{}') || {}; } catch { return {}; }
   }
   const persisted = readStore();
   const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -46,7 +47,7 @@
   }
   let storageAvailable = true;
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify(state)); storageAvailable = true; }
+    try { accountStore().setItem(storageKey, JSON.stringify(state)); storageAvailable = true; }
     catch { storageAvailable = false; }
   }
   function listUsers() {
