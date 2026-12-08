@@ -433,3 +433,24 @@ button.primary:hover, .btn.primary:hover, .actions button:hover { color: white; 
   .audit-board .board-dates select { max-width: 125px; }
   .audit-board .audit-rank { gap: 4px; }
 }
+.topbar .account-label { display: inline-flex; align-items: center; gap: 6px; color: #f3f4fa; font-size: 12px; white-space: nowrap; }
+.topbar #account-switch { color-scheme: dark; min-height: 29px; max-width: 172px; padding: 3px 6px; color: #f7f8fc; background: #414361; border-color: #676985; font-size: 12px; }
+.auth-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 7px; }
+.auth-heading h2 { margin: 0; }
+.auth-account, .auth-note { color: var(--muted); font-size: 13px; }
+.auth-note { margin: 0 0 17px; }
+.auth-table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--line); }
+.auth-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.auth-table td, .auth-table th { text-align: left; border-bottom: 1px solid var(--line); padding: 9px 12px; white-space: nowrap; }
+.auth-table th { font-weight: 600; background: #f7f8fa; }
+.auth-table tbody tr:last-child td { border-bottom: 0; }
+.auth-table select { min-width: 104px; }
+.auth-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.auth-status { margin: 12px 0 0; color: #355046; }
+.auth-status:empty { display: none; }
+@media(max-width:700px) {
+  .topbar .account-label { gap: 3px; font-size: 0; }
+  .topbar #account-switch { max-width: 112px; }
+  .topbar-actions { gap: 3px; }
+  .auth-table td, .auth-table th { padding: 7px; }
+}

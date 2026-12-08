@@ -21,10 +21,18 @@
       .replace(/[（(].*[)）]/g, '')
       .trim();
   const seed = window.QDS_DATA || {};
+  const auth = window.QDS_AUTH;
+  const can = (action) =>
+    auth?.can(action) ??
+    (action === 'view' || action === 'export' || action.startsWith('menu:'));
+  const menuVisible = (k) => can('menu:' + k);
   const workspace = $('#workspace'),
     dialog = $('#dialog');
   const routes = {
     home: '首页',
+    demoUsers: '用户管理',
+    demoRoles: '角色管理',
+    demoMenus: '菜单管理',
     quality: '质量反馈',
     audit: '审核问题反馈',
     qualityBoard: '质量反馈数据看板',
@@ -54,6 +62,14 @@
       )
       .filter((i) => i >= 0);
     const fields = indices.map((i) => value(data.fields[i]).trim());
+    const attachments = Object.entries(data.attachmentRows || {})
+      .filter(
+        ([name, positions]) =>
+          fields.includes(name) &&
+          name.includes('附件') &&
+          Array.isArray(positions),
+      )
+      .map(([name, positions]) => [fields.indexOf(name), new Set(positions)]);
     const mainFields = {
       quality: ['问题编码', 'LOOP', '提报人', '提报时间'],
       audit: ['问题编码', '模块', '异常描述', '审核时间'],
@@ -73,8 +89,12 @@
       .map((f) => fields.indexOf(f))
       .filter((i) => i >= 0);
     const groups = [];
-    data.rows.forEach((original) => {
+    data.rows.forEach((original, physicalIndex) => {
       const row = indices.map((i) => value(original[i]));
+      for (const [column, positions] of attachments) {
+        if (!row[column] && positions.has(physicalIndex))
+          row[column] = '有附件';
+      }
       if (!groups.length || !markers.length || markers.some((i) => row[i])) {
         groups.push({ id: key + '-' + groups.length, rows: [row] });
       } else groups.at(-1).rows.push(row);
@@ -194,8 +214,7 @@
   enableTitle('roles', '角色管理');
   enableTitle('users', '用户管理');
   for (const [k, label] of Object.entries(lessonLabels)) enableTitle(k, label);
-  const isAuth = (k) =>
-    /role|user|perm|权限|角色|用户/i.test(k + ' ' + titleFor(k));
+  const isAuth = (k) => ['demoUsers', 'demoRoles', 'demoMenus'].includes(k);
   const isLesson = (k) => /lesson|经验|教训/i.test(k + ' ' + titleFor(k));
   function navItem(
     k,
@@ -237,22 +256,24 @@
           n.append(navItem(child, titleFor(child), 'nav-child')),
         );
     }
-    const auth = dataKeys.filter(isAuth);
-    if (auth.length) group('permission', '权限管理', auth);
+    if (auth)
+      group('permission', '权限管理', ['demoUsers', 'demoRoles', 'demoMenus']);
     for (const k of [
       'quality',
       'audit',
       'qualityBoard',
       'auditBoard',
       'summary',
-    ])
+    ].filter(menuVisible))
       n.append(navItem(k, titleFor(k)));
     const lessonKeys = [
       ...Object.keys(lessonLabels).filter((k) => tables[k]),
       ...dataKeys.filter((k) => isLesson(k) && !Object.hasOwn(lessonLabels, k)),
-    ];
-    group('lessongroup', 'Lesson_Learn', lessonKeys);
-    for (const k of addedKeys().filter((k) => !isAuth(k) && !isLesson(k)))
+    ].filter(menuVisible);
+    if (lessonKeys.length) group('lessongroup', 'Lesson_Learn', lessonKeys);
+    for (const k of addedKeys().filter(
+      (k) => !isAuth(k) && !isLesson(k) && menuVisible(k),
+    ))
       n.append(navItem(k, titleFor(k)));
   }
   function openDialog(title, body, actions = [], large = false) {
@@ -360,38 +381,62 @@
     return { box, item };
   }
   const qualityDetailLabels = [
-    '具体产品编码',
-    'What 发生问题',
-    'Why 标准是什么 / 实际是什么',
-    'When 发生时间',
-    'How many 严重程度 / 发生不良率',
-    'Batch information 批次信息',
-    'Where 发生地点',
-    'Other information 其他信息',
-    '制造原因',
-    '流出原因',
+    ['具体产品编码', '具体产品编码'],
+    ['What', 'What · 发生问题'],
+    ['Why', 'Why · 标准与实际'],
+    ['When', 'When · 发生时间'],
+    ['How many', 'How many · 严重程度 / 发生不良率'],
+    ['Batch information', 'Batch information · 发生批次号'],
+    ['Where', 'Where · 发生地点'],
+    ['Other information', 'Other information · 其他信息补充'],
+    ['制造原因', '制造原因'],
+    ['流出原因', '流出原因'],
+    ['编辑时间', '编辑时间'],
   ];
-  function qualityDetailSection(group) {
+  function detailsFor(group) {
+    if (!group) return {};
+    if (local.qualityDetails?.[group.id])
+      return { ...local.qualityDetails[group.id] };
+    const original = /^quality-(\d+)$/.exec(group.id);
+    return original
+      ? { ...(seed.quality?.details?.[Number(original[1])] || {}) }
+      : {};
+  }
+  function qualityDetailSection(details, edit) {
     const section = el('section', 'detail-block'),
       heading = el('div', 'detail-heading'),
       grid = el('div', 'form-grid');
     heading.append(el('h3', '', '问题明细'));
     section.append(heading, grid);
-    const id = group?.id || '',
-      keyed = seed.quality?.details || {},
-      item = keyed[id] || {};
-    for (const label of qualityDetailLabels) {
-      const field = control(label, value(item[label]), false, false);
+    for (const [k, label] of qualityDetailLabels) {
+      const editable = edit && k !== '编辑时间';
+      const field = control(
+        label,
+        value(details[k]),
+        editable,
+        k !== '具体产品编码',
+      );
+      if (editable) field.item.oninput = () => (details[k] = field.item.value);
       grid.append(field.box);
     }
     return section;
   }
   function issueDialog(k, group, edit = false) {
+    if (!menuVisible(k)) return;
+    if (edit && !can('edit')) {
+      if (!group) {
+        notify('当前演示身份仅可查看');
+        return;
+      }
+      edit = false;
+    }
     const fields = tables[k].fields,
       isNew = !group;
     const rows = group
       ? group.rows.map((r) => r.slice())
       : [fields.map(() => '')];
+    const initialDetails = k === 'quality' ? detailsFor(group) : null;
+    const details = initialDetails ? { ...initialDetails } : null;
     const idxCode = fieldIndex(fields, '问题编码');
     const measureStart = fields.findIndex((f) =>
       ['临时对策', '改善对策'].includes(norm(f)),
@@ -423,9 +468,29 @@
           const multiline = /描述|原因|对策|分析|进度|总结|措施|备注/.test(
             norm(label),
           );
-          const { box, item } = control(label, row[i], edit, multiline);
+          const fromDetail =
+            k === 'quality' &&
+            !j &&
+            ((norm(label) === '异常描述' &&
+              qualityDetailLabels
+                .slice(1, 8)
+                .some(([name]) => details[name])) ||
+              (norm(label) === '原因分析' &&
+                ['制造原因', '流出原因'].some((name) => details[name])));
+          const attachment = label.includes('附件');
+          const editable = edit && !fromDetail && !attachment;
+          const { box, item } = control(
+            label,
+            attachment && row[i] === '有附件'
+              ? '源单有附件，演示版仅保留标记'
+              : row[i],
+            editable,
+            multiline,
+          );
+          if (edit && fromDetail)
+            box.append(el('small', '', '在下方「问题明细」中修改'));
           if (multiline) box.classList.add('wide');
-          if (edit)
+          if (editable)
             item.oninput = () => {
               row[i] = item.value;
             };
@@ -434,7 +499,7 @@
         area.append(grid);
         body.append(area);
       });
-      if (k === 'quality' && !edit) body.append(qualityDetailSection(group));
+      if (k === 'quality') body.append(qualityDetailSection(details, edit));
       if (edit && measureStart >= 0 && issueKeys.includes(k))
         body.append(
           button('添加对策', () => {
@@ -450,6 +515,10 @@
         button(
           '保存',
           () => {
+            if (!can('edit') || !menuVisible(k)) {
+              notify('当前身份没有编辑权限');
+              return;
+            }
             if (!rows[0].some((v) => v.trim())) {
               notify('请先填写单据信息');
               return;
@@ -465,7 +534,38 @@
               notify('问题编码已存在');
               return;
             }
-            const saved = commit(k, [group?.id || uid()], [rows]);
+            const id = group?.id || uid();
+            if (k === 'quality') {
+              const updateText = (field, keys) => {
+                const i = fieldIndex(fields, field);
+                if (
+                  i >= 0 &&
+                  keys.some((name) => details[name] !== initialDetails[name])
+                ) {
+                  rows[0][i] = keys
+                    .filter((name) => details[name])
+                    .map((name) => name + '：' + details[name])
+                    .join('\n');
+                }
+              };
+              updateText(
+                '异常描述',
+                qualityDetailLabels.slice(1, 8).map(([name]) => name),
+              );
+              updateText('原因分析', ['制造原因', '流出原因']);
+              const now = new Date();
+              details['编辑时间'] =
+                now.getFullYear() +
+                '-' +
+                String(now.getMonth() + 1).padStart(2, '0') +
+                '-' +
+                String(now.getDate()).padStart(2, '0') +
+                ' ' +
+                now.toTimeString().slice(0, 8);
+              (local.qualityDetails ||= {})[id] = details;
+            }
+            const saved = commit(k, [id], [rows]);
+            recordLink(k);
             dialog.close();
             if (isNew) stateFor(k).page = 1;
             render();
@@ -480,6 +580,19 @@
       actions,
       true,
     );
+    if (group) recordLink(k, group.id, edit);
+  }
+  function recordLink(k, id = '', edit = false) {
+    const query = new URLSearchParams();
+    if (id) {
+      query.set('record', id);
+      if (edit) query.set('edit', '1');
+    }
+    const hash = '#/' + k + (query.size ? '?' + query : '');
+    if (location.hash !== hash)
+      try {
+        history.replaceState(null, '', hash);
+      } catch {}
   }
   function requireSelection(s) {
     if (s.selected.size) return true;
@@ -487,6 +600,10 @@
     return false;
   }
   function removeSelected(k, s) {
+    if (!can('delete') || !menuVisible(k)) {
+      notify('当前身份没有删除权限');
+      return;
+    }
     if (!requireSelection(s)) return;
     const ids = [...s.selected];
     openDialog(
@@ -497,6 +614,10 @@
         button(
           '删除',
           () => {
+            if (!can('delete') || !menuVisible(k)) {
+              notify('当前身份没有删除权限');
+              return;
+            }
             commit(
               k,
               ids,
@@ -512,20 +633,42 @@
     );
   }
   function addLesson(k, s) {
+    if (!can('edit') || !menuVisible(k)) {
+      notify('当前身份没有编辑权限');
+      return;
+    }
     if (!requireSelection(s)) return;
     const target = lessonDestination(k);
     if (!target || !tables[target]) {
       notify('当前快照没有对应的经验库');
       return;
     }
+    if (!menuVisible(target)) {
+      notify('当前身份无法访问目标经验库');
+      return;
+    }
     const source = tables[k].fields,
       dest = tables[target].fields,
       ids = [],
       rows = [];
-    const existing = new Set(records(target).map((g) => g.id));
+    const destinations = records(target);
+    const existing = new Set(destinations.map((g) => g.id));
+    const sourceCode = fieldIndex(source, '问题编码'),
+      destCode = fieldIndex(dest, '问题编码');
+    const codes = new Set(
+      destinations
+        .map((g) => value(g.rows[0][destCode]).trim())
+        .filter(Boolean),
+    );
+    let skipped = 0;
     for (const g of records(k).filter((x) => s.selected.has(x.id))) {
       const id = 'local-lesson-' + k + '-' + g.id;
-      if (existing.has(id)) continue;
+      const code = value(g.rows[0][sourceCode]).trim();
+      if (existing.has(id) || (code && codes.has(code))) {
+        skipped++;
+        continue;
+      }
+      if (code) codes.add(code);
       const date = new Date(),
         today = [
           date.getFullYear(),
@@ -536,7 +679,7 @@
         dest.map((f) => {
           const n = norm(f);
           if (n === '来源') return pos ? '' : titleFor(k);
-          if (n === '加入人') return pos ? '' : '仿真账号';
+          if (n === '加入人') return pos ? '' : auth?.user().name || '仿真账号';
           if (n === '加入时间') return pos ? '' : today;
           if (n === '教训审核状态') return pos ? '' : '待审核';
           let j = fieldIndex(source, n);
@@ -556,7 +699,14 @@
     }
     const saved = commit(target, ids, rows);
     if (saved)
-      notify('已加入 ' + titleFor(target) + '，共 ' + ids.length + ' 条');
+      notify(
+        '已加入 ' +
+          titleFor(target) +
+          '，共 ' +
+          ids.length +
+          ' 条' +
+          (skipped ? '，已跳过 ' + skipped + ' 条重复记录' : ''),
+      );
   }
   function lessonDestination(k) {
     const expected = k === 'audit' ? 'lessonAudit' : 'lessonQuality';
@@ -624,11 +774,17 @@
       left = el('div', 'tool-group'),
       right = el('div', 'tool-group toolbar-end');
     if (writable) {
-      left.append(
-        button('新增', () => issueDialog(k, null, true), 'btn primary'),
-        button('删除', () => removeSelected(k, s)),
-      );
-      if (issueKeys.includes(k))
+      if (can('edit'))
+        left.append(
+          button('新增', () => issueDialog(k, null, true), 'btn primary'),
+        );
+      if (can('delete'))
+        left.append(button('删除', () => removeSelected(k, s)));
+      if (
+        can('edit') &&
+        issueKeys.includes(k) &&
+        menuVisible(lessonDestination(k))
+      )
         left.append(button('加入Lesson Learn', () => addLesson(k, s)));
     }
     right.append(
@@ -682,7 +838,7 @@
       g.rows.forEach((row, j) => {
         const line = el('tr', j ? 'measure-row' : '');
         const status = fieldIndex(tables[k].fields, '问题状态');
-        if (status >= 0 && /已关闭|已结案/.test(g.rows[0][status]))
+        if (status >= 0 && closedStatus(g.rows[0][status]))
           line.classList.add('closed-row');
         if (!j && writable) {
           const td = el('td', 'selection');
@@ -709,14 +865,14 @@
           if (merged) cell.rowSpan = g.rows.length;
           if (/描述|原因|对策|分析|进度/.test(norm(label)))
             cell.classList.add('long');
-          if (k === 'audit' && label.includes('双击'))
+          if (can('edit') && k === 'audit' && label.includes('双击'))
             cell.ondblclick = () => issueDialog(k, g, true);
           line.append(cell);
         }
         if (!j && actions) {
           const td = el('td', 'actions');
           td.rowSpan = g.rows.length;
-          if (writable)
+          if (writable && can('edit'))
             td.append(
               button('编辑', () => issueDialog(k, g, true), 'btn primary tiny'),
             );
@@ -809,7 +965,9 @@
     const panel = el('section', 'panel'),
       s = stateFor(k),
       items = filtered(k),
-      writable = issueKeys.includes(k) || isLesson(k);
+      writable =
+        (issueKeys.includes(k) || isLesson(k)) &&
+        (can('edit') || can('delete'));
     filters(panel, t.fields, s);
     toolbar(panel, k, s, items, writable);
     s.page = Math.min(s.page, Math.max(1, Math.ceil(items.length / s.size)));
@@ -977,7 +1135,13 @@
         'small',
         'board-note',
         baseline
-          ? '结案率取自线上全量快照'
+          ? '线上结案率快照；按主单计算为 ' +
+              closed +
+              ' / ' +
+              groups.length +
+              '（' +
+              percent(closed, groups.length) +
+              '）'
           : '按当前范围内已关闭、已结案或已完成的主单统计',
       ),
     );
@@ -1149,14 +1313,6 @@
       )
         delayed++;
     }
-    const snapshot =
-      groups.length === 230 &&
-      !Object.values(auditFilters).some(Boolean) &&
-      !Object.keys(local.audit || {}).length;
-    if (snapshot) {
-      closed = 230;
-      delayed = 138;
-    }
     const layout = el('div', 'audit-layout'),
       plots = el('div', 'audit-plots'),
       top = el('div', 'audit-top-charts'),
@@ -1190,13 +1346,7 @@
       block.append(el('small', '', label), el('strong', '', n));
       totals.append(block);
     }
-    totals.append(
-      el(
-        'small',
-        'board-note',
-        snapshot ? '指标取自线上全量快照' : '延迟数包含已关闭且曾延期的主单',
-      ),
-    );
+    totals.append(el('small', 'board-note', '延迟数包含已关闭且曾延期的主单'));
     layout.append(plots, totals);
     p.append(layout);
     workspace.append(p);
@@ -1204,7 +1354,7 @@
   function home() {
     const panel = el('section', 'panel home-panel');
     panel.append(el('h2', '', 'QDS'));
-    for (const k of ['quality', 'audit', 'summary']) {
+    for (const k of ['quality', 'audit', 'summary'].filter(menuVisible)) {
       const link = button('', () => go(k), 'home-link');
       link.append(
         el('span', '', titleFor(k)),
@@ -1216,11 +1366,15 @@
     workspace.append(panel);
   }
   function render() {
-    const route = location.hash.replace(/^#\/?/, '');
+    const [route, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
     key =
       Object.hasOwn(routes, route) || Object.hasOwn(tables, route)
         ? route
         : 'quality';
+    if (!menuVisible(key)) {
+      key = 'home';
+      recordLink(key);
+    }
     if (isLesson(key)) groupsOpen.add('lessongroup');
     if (isAuth(key)) groupsOpen.add('permission');
     $('#shell').classList.toggle(
@@ -1228,25 +1382,68 @@
       key === 'qualityBoard' || key === 'auditBoard',
     );
     navigation();
+    if (auth) {
+      const selector = $('#account-switch'),
+        user = auth.user();
+      selector.replaceChildren(
+        ...auth.listUsers().map((u) => option(u.name + ' · ' + u.role, u.id)),
+      );
+      selector.value = user.id;
+      $('.profile b').textContent = user.name;
+      $('.profile small').textContent = user.role + ' · 本地仿真';
+    }
     workspace.replaceChildren();
     document.title = titleFor(key) + ' · QDS';
     if (key === 'home') home();
-    else if (key === 'qualityBoard') qualityDashboard();
+    else if (isAuth(key)) {
+      const panel = el('section', 'panel');
+      workspace.append(panel);
+      if (auth) auth.render(panel, key, render);
+      else panel.append(el('p', 'empty', '权限演示组件未加载'));
+    } else if (key === 'qualityBoard') qualityDashboard();
     else if (key === 'auditBoard') auditDashboard();
-    else tableView(key);
+    else {
+      const params = new URLSearchParams(query),
+        id = params.get('record');
+      const group = id ? records(key).find((g) => g.id === id) : null;
+      if (group) {
+        const s = stateFor(key),
+          pos = filtered(key).findIndex((g) => g.id === id);
+        if (pos >= 0) s.page = Math.floor(pos / s.size) + 1;
+      }
+      tableView(key);
+      if (group) issueDialog(key, group, params.get('edit') === '1');
+      else if (id) {
+        recordLink(key);
+        notify('这条本地记录已不存在');
+      }
+    }
   }
   $('#collapse').onclick = () => $('#shell').classList.toggle('collapsed');
   $('#fullscreen').onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else
+    else if (document.documentElement.requestFullscreen)
       document.documentElement
-        .requestFullscreen?.()
+        .requestFullscreen()
         .catch(() => $('#shell').classList.toggle('is-fullscreen'));
+    else $('#shell').classList.toggle('is-fullscreen');
   };
   $('#home').onclick = () => go('home');
+  $('#account-switch').onchange = (e) => {
+    if (!auth) return;
+    auth.switchUser(e.target.value);
+    if (dialog.open) dialog.close();
+    if (location.hash.includes('?record=')) recordLink(key);
+    Object.values(views).forEach((s) => s.selected.clear());
+    render();
+  };
   window.addEventListener('hashchange', () => {
     if (dialog.open) dialog.close();
     render();
+  });
+  dialog.addEventListener('close', () => {
+    if (!dialog.open && location.hash.startsWith('#/' + key + '?record='))
+      recordLink(key);
   });
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) {
